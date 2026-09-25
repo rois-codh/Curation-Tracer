@@ -1,6 +1,7 @@
 __pycache__
 *.swp
 config.ini
+gunicorn_config.py
 log.txt
 venv
 .venv/
