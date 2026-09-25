@@ -6,8 +6,23 @@ import os
 from sqlalchemy import text as sqla_text
 from sqlalchemy import create_engine
 from requests.adapters import HTTPAdapter
-from requests.packages.urllib3.util.retry import Retry
+from urllib3.util.retry import Retry
 from config import Cfg
+
+
+def db_run(engine, sql, **params):
+    with engine.begin() as conn:
+        conn.execute(sqla_text(sql), params)
+
+
+def db_one(engine, sql, **params):
+    with engine.begin() as conn:
+        return conn.execute(sqla_text(sql), params).mappings().first()
+
+
+def db_all(engine, sql, **params):
+    with engine.begin() as conn:
+        return conn.execute(sqla_text(sql), params).mappings().all()
 
 
 def requests_retry_session(retries=5, backoff_factor=0.2,
@@ -98,69 +113,55 @@ def process_curation_create(activity, db_engine):
 
 
 def index_canvas(uri, manifest_uri, db_engine):
-    q = sqla_text('''
+    db_run(db_engine, '''
         INSERT INTO canvases(jsonld_id, manifest_jsonld_id)
         VALUES (:cid, :mid)
         ON CONFLICT (jsonld_id, manifest_jsonld_id)
-        DO NOTHING''')
-    db_engine.execute(q, cid=uri, mid=manifest_uri)
+        DO NOTHING''', cid=uri, mid=manifest_uri)
 
 
 def index_curation(uri, db_engine):
-    q = sqla_text('''
+    db_run(db_engine, '''
         INSERT INTO curations(jsonld_id)
         VALUES (:cid)
         ON CONFLICT (jsonld_id)
-        DO NOTHING''')
-    db_engine.execute(q, cid=uri)
+        DO NOTHING''', cid=uri)
 
 
 def index_curation_element(cur_id, can_id, manifest_id, xywh, db_engine):
-    s_cur = sqla_text('''
+    cur_db_id = db_one(db_engine, '''
         SELECT id
         FROM curations
-        WHERE jsonld_id=:cid''')
-    cur_db_id = db_engine.execute(s_cur, cid=cur_id).fetchone()[0]
-    s_can = sqla_text('''
+        WHERE jsonld_id=:cid''', cid=cur_id)['id']
+    can_db_id = db_one(db_engine, '''
         SELECT id
         FROM canvases
-        WHERE jsonld_id=:cid AND manifest_jsonld_id=:mid''')
-    can_db_id = db_engine.execute(s_can, cid=can_id, mid=manifest_id).fetchone()[0]
+        WHERE jsonld_id=:cid AND manifest_jsonld_id=:mid''',
+                        cid=can_id, mid=manifest_id)['id']
     x, y, w, h = [int(elem) for elem in xywh.split(',')]
-    poly = ('ST_GeomFromText('
-        '\'POLYGON(({} {}, {} {}, {} {}, {} {}, {} {}))\')').format(
-        x, y,
-        x+w, y,
-        x+w, y+h,
-        x, y+h,
-        x, y
-        )
-    # because the IDs are only numbers and the PostGIS polygon won't go
-    # through sqla_text we use format here ¯\_(ツ)_/¯
-    q = '''INSERT INTO curation_elements(canvas_id, curation_id, area)
-        VALUES ({}, {}, {})'''.format(can_db_id, cur_db_id, poly)
-    db_engine.execute(q)
+    wkt = 'POLYGON(({x} {y}, {x2} {y}, {x2} {y2}, {x} {y2}, {x} {y}))'.format(
+        x=x, y=y, x2=x + w, y2=y + h)
+    db_run(db_engine, '''INSERT INTO curation_elements(canvas_id, curation_id, area)
+        VALUES (:can, :cur, ST_GeomFromText(:wkt))''',
+           can=can_db_id, cur=cur_db_id, wkt=wkt)
 
 
 def deintex_curation(cur_uri, db_engine):
     # get Curation DB ID
-    s_cur = sqla_text('''
+    cur_db_row = db_one(db_engine, '''
         SELECT id
         FROM curations
-        WHERE jsonld_id=:cid''')
-    cur_db_id = db_engine.execute(s_cur, cid=cur_uri).fetchone()
-    if cur_db_id:
-        cur_db_id = cur_db_id[0]
+        WHERE jsonld_id=:cid''', cid=cur_uri)
+    if cur_db_row:
+        cur_db_id = cur_db_row['id']
         # delete Curation elements ("cutouts")
-        d_cel = sqla_text('''
+        db_run(db_engine, '''
             DELETE FROM curation_elements
-            WHERE curation_id=:cdbid''')
-        db_engine.execute(d_cel, cdbid=cur_db_id)
+            WHERE curation_id=:cdbid''', cdbid=cur_db_id)
         # delete Curation
-        d_cur = sqla_text('''
+        db_run(db_engine, '''
             DELETE FROM curations
-            WHERE jsonld_id=:jid''')
-        db_engine.execute(d_cur, jid=cur_uri)
+            WHERE jsonld_id=:jid''', jid=cur_uri)
         # TODO delete orphaned Canvases
 
 
@@ -177,22 +178,18 @@ def crawl_single(as_url, db_engine):
     """ Crawl, given a URL to an Activity Stream
     """
 
-    last_activity_query = sqla_text('''
+    last_activity_db = db_one(db_engine, '''
         SELECT last_activity
         FROM last_activity_times
         WHERE acticity_stream_url=:as_url
-        ''')
-
-    last_activity_db = db_engine.execute(
-        last_activity_query,
-        as_url=as_url
-        ).fetchone()
+        ''', as_url=as_url)
 
     if not last_activity_db:
         last_activity_time_db = datetime.datetime.fromtimestamp(0)
         log('First time crawling this Activity Stream.')
     else:
-        last_activity_time_db = dateutil.parser.parse(last_activity_db[0])
+        last_activity_time_db = dateutil.parser.parse(
+            last_activity_db['last_activity'])
         log('Last cralwed activity at {}.'.format(last_activity_time_db))
 
     log('Retrieving Activity Stream ({})'.format(as_url))
@@ -267,20 +264,18 @@ def crawl_single(as_url, db_engine):
         last_activity_time_as = last_activity_time_db
     # persist crawl log
     if not last_activity_db:
-        last_activity_update = sqla_text('''
+        last_activity_update = '''
             INSERT INTO last_activity_times(acticity_stream_url, last_activity)
-            VALUES (:as_url, :new_time)''')
+            VALUES (:as_url, :new_time)'''
     else:
-        last_activity_update = sqla_text('''
+        last_activity_update = '''
             UPDATE last_activity_times
             SET last_activity=:new_time
             WHERE acticity_stream_url=:as_url
-            ''')
+            '''
 
-    last_activity_db = db_engine.execute(
-        last_activity_update,
-        new_time=last_activity_time_as.isoformat(),
-        as_url=as_url)
+    db_run(db_engine, last_activity_update,
+           new_time=last_activity_time_as.isoformat(), as_url=as_url)
 
     if new_activity:
         pass
@@ -321,10 +316,10 @@ def db_setup(uri):
           last_activity TEXT -- ISO format UTC time
         );'''
 
-    db_engine.execute(create_canvases_table)
-    db_engine.execute(create_curations_table)
-    db_engine.execute(create_curation_elements_table)
-    db_engine.execute(create_last_activities_table)
+    db_run(db_engine, create_canvases_table)
+    db_run(db_engine, create_curations_table)
+    db_run(db_engine, create_curation_elements_table)
+    db_run(db_engine, create_last_activities_table)
     return db_engine
 
 

@@ -4,22 +4,32 @@ A flask web application for IIIF resource usage analytics with regard to IIIF Cu
 
 ## Setup
 
-* set up PostGIS DB (see [PostGIS Setup](#postgis-setup))
-* create virtual environment: `$ python3 -m venv venv`
-* activate virtual environment: `$ source venv/bin/activate`
-* install requirements: `$ pip install -r requirements.txt`
+* set up PostgreSQL/PostGIS DB (see [PostGIS Setup](#postgis-setup))
+* requires Python **3.12**
+* create virtual environment: `$ uv venv -p 3.12 .venv`
+* install requirements: `$ uv pip install -p .venv -r requirements.txt`
 * create file `config.ini` (see example file `config.ini.dist`)
-* run `$ python3 tracer.py`
+* run `$ .venv/bin/python tracer.py`
 
 #### PostGIS Setup
 
-Example for Ubuntu 18.04
+Recommended: run PostgreSQL 16 with PostGIS 3.4 via Docker.
 
 ```
-# apt install postgresql-10
-# apt install postgresql-10-postgis-2.4
-# apt install postgresql-10-postgis-scripts
-# apt install postgresql-server-dev-10
+docker run -d --name icp-tracer-db \
+    -e POSTGRES_USER=tracer -e POSTGRES_PASSWORD=tracertracer \
+    -e POSTGRES_DB=tracer -p 5432:5432 \
+    postgis/postgis:16-3.4
+```
+
+(PostGIS ships pre-enabled in the `postgis/postgis` image's default `tracer`
+database; no manual `create extension postgis` step is needed.)
+
+Alternatively, install PostgreSQL and PostGIS natively, e.g. on a Debian/Ubuntu
+system:
+
+```
+# apt install postgresql postgresql-contrib postgis
 # su postgres
 $ psql
 =# create role <username> superuser login;
@@ -44,7 +54,7 @@ marker | &lt;key&gt; | &lt;value&gt; | key value pairs that will be set for the 
 
 ## Usage
 
-* run `$ python3 tracer.py`
+* run `$ .venv/bin/python tracer.py`
     * Curation Tracer will then crawl the Activity Streams given in `config.ini` (once on startup and then according to the `crawl_interval` setting) for Curations.
 * perform a search
     ```
@@ -62,15 +72,25 @@ marker | &lt;key&gt; | &lt;value&gt; | key value pairs that will be set for the 
 
 #### Using gunicorn
 
-* activate virtual environment: `$ source venv/bin/activate`
-* install gunicorn: `$ pip install gunicorn`
-* start Curation Tracer: `$ gunicorn --bind localhost:5002 tracer:app`
+* install gunicorn: `$ uv pip install -p .venv gunicorn`
+* start Curation Tracer: `$ .venv/bin/gunicorn --bind localhost:5002 tracer:app`
 
 To serve Curation Tracer under a specific path, add argument `-e SCRIPT_NAME='/<path>'` to the gunicorn command.  
 *Example*
 
-* start as: `$ gunicorn --bind localhost:5000 -e SCRIPT_NAME='/curation/tracer' tracer:app`
+* start as: `$ .venv/bin/gunicorn --bind localhost:5000 -e SCRIPT_NAME='/curation/tracer' tracer:app`
 * access as: `<your_host>:5000/curation/tracer?canvas=...`
+
+## Test
+
+Curation Tracer's test suite requires a PostgreSQL/PostGIS database (see
+[PostGIS Setup](#postgis-setup)) reachable via a SQLAlchemy database URI.
+Tests are skipped automatically if `TRACER_TEST_DB_URI` is not set.
+
+```
+$ uv pip install -p .venv -r requirements-dev.txt
+$ TRACER_TEST_DB_URI=postgresql+psycopg2://tracer:tracertracer@localhost:5432/tracer .venv/bin/python -m pytest
+```
 
 ## Logo
 The Curation Tracer logo uses image content from [源氏香之図](http://codh.rois.ac.jp/pmjt/book/200014999/) in the [日本古典籍データセット（国文研所蔵）](http://codh.rois.ac.jp/pmjt/book/) provided by the [Center for Open Data in the Humanities](http://codh.rois.ac.jp/), used under [CC-BY-SA 4.0](http://creativecommons.org/licenses/by-sa/4.0/).

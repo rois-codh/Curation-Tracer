@@ -12,12 +12,21 @@ import time
 import urllib.parse
 import uuid
 from config import Cfg
-from crawler import crawl
+from crawler import crawl, db_all
 from collections import OrderedDict
 from flask import Flask, request, abort, jsonify
-from sqlalchemy import text as sqla_text
 from sqlalchemy import create_engine
 from apscheduler.schedulers.background import BackgroundScheduler
+
+
+_engine = None
+
+
+def get_engine():
+    global _engine
+    if _engine is None:
+        _engine = create_engine(Cfg().cfg['db_uri'])
+    return _engine
 
 
 def start_background_crawling():
@@ -152,18 +161,11 @@ def index():
         return abort(400)
     canvas_uri = urllib.parse.unquote(canvas_uri_raw)
 
-    cfg = Cfg()
-    db_engine = create_engine(cfg.cfg['db_uri'])
-
-    q_can = sqla_text('''
+    db_engine = get_engine()
+    can_db_tpls = db_all(db_engine, '''
         SELECT id, manifest_jsonld_id
         FROM canvases
-        WHERE jsonld_id=:can_uri
-        ''')
-    can_db_tpls = db_engine.execute(
-        q_can,
-        can_uri=canvas_uri
-        ).fetchall()
+        WHERE jsonld_id=:can_uri''', can_uri=canvas_uri)
     if not can_db_tpls:
         return abort(404)  # FIXME not there, respond accordingly
     else:
@@ -173,27 +175,21 @@ def index():
         else:
             print('multiple canvases w/ same ID (!!!)')  # FIXME problem
 
+    params = {'can_id': can_db_id}
     area_query_insert = ''
     if area_xywh:
         x, y, w, h = [int(elem) for elem in area_xywh.split(',')]
-        poly = ('ST_GeomFromText('
-            '\'POLYGON(({} {}, {} {}, {} {}, {} {}, {} {}))\')').format(
-            x, y,
-            x+w, y,
-            x+w, y+h,
-            x, y+h,
-            x, y
-            )
-        area_query_insert = 'ST_Within(area, {}) and '.format(poly)
-    q_area = '''SELECT curations.jsonld_id as uri, areajson
+        params['wkt'] = ('POLYGON(({x} {y}, {x2} {y}, {x2} {y2}, {x} {y2}, '
+                         '{x} {y}))').format(x=x, y=y, x2=x + w, y2=y + h)
+        area_query_insert = 'ST_Within(area, ST_GeomFromText(:wkt)) and '
+    cur_uris = db_all(db_engine, '''SELECT curations.jsonld_id as uri, areajson
         FROM curations
         JOIN
             (SELECT curation_id, ST_AsGeoJSON(area) as areajson
             FROM curation_elements
-            WHERE {} canvas_id = {}) as cue
-        ON curations.id = cue.curation_id;
-        '''.format(area_query_insert, can_db_id)
-    cur_uris = db_engine.execute(q_area).fetchall()
+            WHERE {} canvas_id = :can_id) as cue
+        ON curations.id = cue.curation_id'''.format(area_query_insert),
+                      **params)
 
     backlinks_flat = []
     for row in cur_uris:
@@ -232,4 +228,4 @@ def index():
     return jsonify(display_curation)
 
 if __name__ == '__main__':
-    app.run(port=cfg.cfg['port'])
+    app.run(port=Cfg().cfg['port'])
