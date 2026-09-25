@@ -69,6 +69,7 @@ marker | &lt;key&gt; | &lt;value&gt; | key value pairs that will be set for the 
     * a [IIIF Curation](http://codh.rois.ac.jp/iiif/curation/) that
         * contains the queried canvas
         * [annotated](http://codh.rois.ac.jp/software/iiif-curation-viewer/annotation.html#%E3%82%A2%E3%83%8E%E3%83%86%E3%83%BC%E3%82%B7%E3%83%A7%E3%83%B3%E3%81%A8%E3%82%A2%E3%83%8E%E3%83%86%E3%83%BC%E3%82%B7%E3%83%A7%E3%83%B3%E3%83%93%E3%83%A5%E3%83%BC%E3%83%A2%E3%83%BC%E3%83%89) with the backlinks that resulted from the query
+* Curations may reference IIIF Presentation 2 or 3 Manifests. If a Canvas appears in several Manifests, backlinks from all of them are returned, and `within` names the first one indexed.
 
 #### Using gunicorn
 

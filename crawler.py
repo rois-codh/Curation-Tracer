@@ -101,15 +101,20 @@ def process_curation_create(activity, db_engine):
     for ran in cur_dict.get('selections', []):
         manifest_id = get_attrib_uri(ran, 'within')
         canvases = ran.get('members', []) + ran.get('canvases', [])
-        canvas_id_region_tups = [can['@id'].split('#') for can in canvases]
-        # DB entries
-        for can_id_region_tup in canvas_id_region_tups:
-            can_id = can_id_region_tup[0]
-            xywh = can_id_region_tup[1].replace('xywh=', '')
+        indexed = 0
+        for can in canvases:
+            can_uri = can if isinstance(can, str) else (
+                can.get('@id') or can.get('id'))
+            if not can_uri or '#xywh=' not in can_uri:
+                log('Skipping canvas without xywh fragment: {}'.format(can_uri))
+                continue
+            can_id, xywh = can_uri.split('#xywh=', 1)
             index_canvas(can_id, manifest_id, db_engine)
             index_curation_element(cur_id, can_id, manifest_id, xywh, db_engine)
+            indexed += 1
+        new_canvases += indexed
         log('done')
-    return len(canvas_id_region_tups)
+    return new_canvases
 
 
 def index_canvas(uri, manifest_uri, db_engine):

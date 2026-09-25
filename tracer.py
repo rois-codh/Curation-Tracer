@@ -168,14 +168,10 @@ def index():
         WHERE jsonld_id=:can_uri''', can_uri=canvas_uri)
     if not can_db_tpls:
         return abort(404)  # FIXME not there, respond accordingly
-    else:
-        if len(can_db_tpls) == 1:
-            can_db_id = int(can_db_tpls[0]['id'])
-            can_db_man_jsonld_id = can_db_tpls[0]['manifest_jsonld_id']
-        else:
-            print('multiple canvases w/ same ID (!!!)')  # FIXME problem
+    can_ids = [int(r['id']) for r in can_db_tpls]
+    can_db_man_jsonld_id = can_db_tpls[0]['manifest_jsonld_id']
 
-    params = {'can_id': can_db_id}
+    params = {'can_ids': can_ids}
     area_query_insert = ''
     if area_xywh:
         x, y, w, h = [int(elem) for elem in area_xywh.split(',')]
@@ -187,7 +183,7 @@ def index():
         JOIN
             (SELECT curation_id, ST_AsGeoJSON(area) as areajson
             FROM curation_elements
-            WHERE {} canvas_id = :can_id) as cue
+            WHERE {} canvas_id = ANY(:can_ids)) as cue
         ON curations.id = cue.curation_id'''.format(area_query_insert),
                       **params)
 
