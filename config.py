@@ -8,7 +8,9 @@ import sys
 
 class Cfg():
 
-    def __init__(self, path='config.ini'):
+    def __init__(self, path=None):
+        if path is None:
+            path = os.environ.get('TRACER_CONFIG', 'config.ini')
         cp = configparser.ConfigParser()
         if os.path.exists(path):
             cp.read(path)

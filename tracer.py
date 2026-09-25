@@ -7,6 +7,7 @@
 import atexit
 import copy
 import json
+import os
 import time
 import urllib.parse
 import uuid
@@ -18,17 +19,22 @@ from sqlalchemy import text as sqla_text
 from sqlalchemy import create_engine
 from apscheduler.schedulers.background import BackgroundScheduler
 
-crawl()  # once at startup
-cfg = Cfg()
-scheduler = BackgroundScheduler()
-scheduler.add_job(
-    func=crawl,
-    trigger='interval',
-    hours=cfg.cfg['crawl_interval'])  # then at given interval
-scheduler.start()
 
-# Shut down the scheduler when exiting the app
-atexit.register(lambda: scheduler.shutdown())
+def start_background_crawling():
+    crawl()  # once at startup
+    scheduler = BackgroundScheduler()
+    scheduler.add_job(
+        func=crawl,
+        trigger='interval',
+        hours=Cfg().cfg['crawl_interval'])  # then at given interval
+    scheduler.start()
+    # Shut down the scheduler when exiting the app
+    atexit.register(lambda: scheduler.shutdown())
+
+
+if os.environ.get('TRACER_NO_STARTUP_CRAWL') != '1':
+    start_background_crawling()
+cfg = Cfg()
 
 app = Flask(__name__)
 
