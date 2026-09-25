@@ -10,6 +10,12 @@ FIX = ROOT / 'tests' / 'fixtures'
 sys.path.insert(0, str(ROOT))
 
 DB_URI = os.environ.get('TRACER_TEST_DB_URI')
+
+
+def _db_name(uri):
+    return urllib.parse.urlsplit(uri).path.lstrip('/').split('?')[0]
+
+
 _CFG_DIR = pathlib.Path(tempfile.mkdtemp(prefix='tracer-test-'))
 os.environ['TRACER_CONFIG'] = str(_CFG_DIR / 'config.ini')
 os.environ['TRACER_NO_STARTUP_CRAWL'] = '1'
@@ -24,6 +30,18 @@ AS_URL = 'https://example.org/jk/as/collection.json'
 
 import pytest     # noqa: E402
 import responses  # noqa: E402
+
+
+def pytest_configure(config):
+    # The tracer fixture TRUNCATEs every table. Refuse to touch anything
+    # that does not look like a dedicated test database.
+    if DB_URI and not _db_name(DB_URI).endswith('_test'):
+        pytest.exit(
+            'Refusing to run: TRACER_TEST_DB_URI database "{}" does not '
+            'end with "_test". The test suite truncates all tables; point '
+            'it at a dedicated test database (e.g. tracer_test).'.format(
+                _db_name(DB_URI)), returncode=4)
+
 
 CURATIONS = {
     'https://example.org/jk/api/cur-p2': 'curations/cur_p2.json',

@@ -88,9 +88,16 @@ Curation Tracer's test suite requires a PostgreSQL/PostGIS database (see
 [PostGIS Setup](#postgis-setup)) reachable via a SQLAlchemy database URI.
 Tests are skipped automatically if `TRACER_TEST_DB_URI` is not set.
 
+**Warning:** every test TRUNCATEs all Curation Tracer tables in the database
+given by `TRACER_TEST_DB_URI`. Use a dedicated test database, never the one in
+your `config.ini`. The test suite refuses to run unless the database name ends
+with `_test`.
+
 ```
+$ createdb -U tracer tracer_test
+$ psql -U tracer -d tracer_test -c 'CREATE EXTENSION IF NOT EXISTS postgis'
 $ uv pip install -p .venv -r requirements-dev.txt
-$ TRACER_TEST_DB_URI=postgresql+psycopg2://tracer:tracertracer@localhost:5432/tracer .venv/bin/python -m pytest
+$ TRACER_TEST_DB_URI=postgresql+psycopg2://tracer:tracertracer@localhost:5432/tracer_test .venv/bin/python -m pytest
 ```
 
 ## Logo
