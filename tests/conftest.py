@@ -13,7 +13,8 @@ DB_URI = os.environ.get('TRACER_TEST_DB_URI')
 
 
 def _db_name(uri):
-    return urllib.parse.urlsplit(uri).path.lstrip('/').split('?')[0]
+    from sqlalchemy.engine import make_url
+    return (make_url(uri).database or '').rstrip('/')
 
 
 _CFG_DIR = pathlib.Path(tempfile.mkdtemp(prefix='tracer-test-'))
