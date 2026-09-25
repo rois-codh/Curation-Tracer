@@ -1,6 +1,7 @@
 import datetime
 import dateutil.parser
 import json
+import re
 import requests
 import os
 from sqlalchemy import text as sqla_text
@@ -50,6 +51,9 @@ def requests_retry_session(retries=5, backoff_factor=0.2,
     session.mount('http://', adapter)
     session.mount('https://', adapter)
     return session
+
+
+XYWH_RE = re.compile(r'^\d+,\d+,\d+,\d+$')
 
 
 def get_attrib_uri(json_dict, attrib):
@@ -109,6 +113,10 @@ def process_curation_create(activity, db_engine):
                 log('Skipping canvas without xywh fragment: {}'.format(can_uri))
                 continue
             can_id, xywh = can_uri.split('#xywh=', 1)
+            if not XYWH_RE.match(xywh):
+                log('Skipping canvas with unsupported xywh region: {}'.format(
+                    can_uri))
+                continue
             index_canvas(can_id, manifest_id, db_engine)
             index_curation_element(cur_id, can_id, manifest_id, xywh, db_engine)
             indexed += 1

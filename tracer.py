@@ -165,7 +165,8 @@ def index():
     can_db_tpls = db_all(db_engine, '''
         SELECT id, manifest_jsonld_id
         FROM canvases
-        WHERE jsonld_id=:can_uri''', can_uri=canvas_uri)
+        WHERE jsonld_id=:can_uri
+        ORDER BY id''', can_uri=canvas_uri)
     if not can_db_tpls:
         return abort(404)  # FIXME not there, respond accordingly
     can_ids = [int(r['id']) for r in can_db_tpls]
