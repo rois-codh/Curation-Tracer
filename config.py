@@ -17,7 +17,6 @@ class Cfg():
         else:
             msg = 'Config file "{}" not found. Using defaults.'.format(path)
             print(msg)
-            self.log_cfg(None, msg)
         fail, cfg = self._parse_config(cp)
         if fail:
             msg = '{} Exiting.'.format(fail)
