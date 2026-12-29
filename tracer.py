@@ -6,6 +6,8 @@
 
 import atexit
 import copy
+import datetime
+import html
 import json
 import os
 import time
@@ -25,17 +27,19 @@ _engine = None
 def get_engine():
     global _engine
     if _engine is None:
-        _engine = create_engine(Cfg().cfg['db_uri'])
+        _engine = create_engine(Cfg().cfg['db_uri'], pool_pre_ping=True)
     return _engine
 
 
 def start_background_crawling():
-    crawl()  # once at startup
     scheduler = BackgroundScheduler()
     scheduler.add_job(
         func=crawl,
         trigger='interval',
-        hours=Cfg().cfg['crawl_interval'])  # then at given interval
+        hours=Cfg().cfg['crawl_interval'],
+        # once at startup (without keeping requests waiting), then at given
+        # interval
+        next_run_time=datetime.datetime.now())
     scheduler.start()
     # Shut down the scheduler when exiting the app
     atexit.register(lambda: scheduler.shutdown())
@@ -126,6 +130,9 @@ def build_annotation_container_curation(
         ann['resource']['format'] = 'text/html'
         # With a list of all backlinks to curations
         backlink_list_chars = ''
+        # URIs come from other people's documents and end up in HTML
+        uris = [uri for uri in uris
+                if uri.startswith(('http://', 'https://'))]
         for i, uri in enumerate(uris):
             if i > 0:
                 backlink_list_chars += ',<br>'
@@ -136,7 +143,7 @@ def build_annotation_container_curation(
                     uri
                     )
             backlink_list_chars += '<a href="{}">Curation {}</a>'.format(
-                backlink_uri, i+1
+                html.escape(backlink_uri), i+1
                 )
         ann['resource']['chars'] = backlink_list_chars
         ann['resource']['marker'] = OrderedDict()
@@ -175,7 +182,10 @@ def index():
     params = {'can_ids': can_ids}
     area_query_insert = ''
     if area_xywh:
-        x, y, w, h = [int(elem) for elem in area_xywh.split(',')]
+        try:
+            x, y, w, h = [int(elem) for elem in area_xywh.split(',')]
+        except ValueError:
+            return abort(400)
         params['wkt'] = ('POLYGON(({x} {y}, {x2} {y}, {x2} {y2}, {x} {y2}, '
                          '{x} {y}))').format(x=x, y=y, x2=x + w, y2=y + h)
         area_query_insert = 'ST_Within(area, ST_GeomFromText(:wkt)) and '
