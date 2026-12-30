@@ -2,6 +2,8 @@
 
 A flask web application for IIIF resource usage analytics with regard to IIIF Curations.
 
+Curation Tracer was originally developed at [IllDepence/Curation-Tracer](https://github.com/IllDepence/Curation-Tracer). Development continues in [this repository](https://github.com/rois-codh/Curation-Tracer).
+
 ## Setup
 
 * set up PostgreSQL/PostGIS DB (see [PostGIS Setup](#postgis-setup))
@@ -49,7 +51,7 @@ environment | port | 5000 | port on which the endpoint is served
 &zwnj; | log\_file | log.txt | file in which crawler logs are written
 &zwnj; | curation\_link\_prefix | `None` | optional prefix for annotated links to curations (e.g. a viewer URL)
 &zwnj; | crawl\_interval | 6 | crawl interval in hours
-&zwnj; | activity\_stream\_list | http://localhost:5000/as/collection.json | comma seperated list of links to [Activity Streams](https://www.w3.org/TR/activitystreams-core/), as provided by e.g. [JSONkeeper](https://github.com/IllDepence/JSONkeeper)
+&zwnj; | activity\_stream\_list | http://localhost:5000/as/collection.json | comma seperated list of links to [Activity Streams](https://www.w3.org/TR/activitystreams-core/), as provided by e.g. [JSONkeeper](https://github.com/rois-codh/JSONkeeper)
 marker | &lt;key&gt; | &lt;value&gt; | key value pairs that will be set for the [markers](http://codh.rois.ac.jp/software/iiif-curation-viewer/annotation.html#%E3%83%9E%E3%83%BC%E3%82%AB%E3%83%BC%E3%81%AE%E7%A8%AE%E9%A1%9E) used in annotations (the only thing set by default is `border-color` with the value `#0f0`)
 
 ## Usage
